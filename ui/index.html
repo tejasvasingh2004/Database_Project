@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini Database Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      .sidebar-transition {
+        transition: transform 0.3s ease-in-out;
+      }
+
+      .modal-backdrop {
+        background-color: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(4px);
+      }
+
+      .fade-in {
+        animation: fadeIn 0.2s ease-in;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      .slide-up {
+        animation: slideUp 0.3s ease-out;
+      }
+
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .toast {
+        animation: slideInRight 0.3s ease-out;
+      }
+
+      @keyframes slideInRight {
+        from {
+          transform: translateX(100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+
+      .table-row:hover {
+        background-color: #f9fafb;
+      }
+
+      .data-table {
+        overflow-x: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 #f1f5f9;
+      }
+
+      .data-table::-webkit-scrollbar {
+        height: 8px;
+      }
+
+      .data-table::-webkit-scrollbar-track {
+        background: #f1f5f9;
+      }
+
+      .data-table::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
+      }
+
+      .param-input.hidden {
+        display: none;
+      }
+
+      .param-input {
+        transition: all 0.2s ease;
+      }
+
+      .java-code {
+        font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+        line-height: 1.4;
+      }
+
+      .query-results {
+        max-height: 400px;
+        overflow-y: auto;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-50 h-screen overflow-hidden">
+    <div class="flex h-full">
+      <!-- Sidebar -->
+      <aside
+        id="sidebar"
+        class="w-72 bg-white border-r border-gray-200 flex flex-col sidebar-transition"
+      >
+        <!-- Sidebar Header -->
+        <div class="p-6 border-b border-gray-200">
+          <div class="flex items-center gap-3">
+            <div
+              class="w-10 h-10 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center"
+            >
+              <i data-lucide="database" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+              <h1 class="text-lg font-bold text-gray-900">Database Manager</h1>
+              <p class="text-xs text-gray-500">Mini-DB Interface</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="flex-1 p-4 overflow-y-auto">
+          <div class="mb-6">
+            <button
+              id="createTableBtn"
+              class="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-cyan-600 rounded-lg hover:from-blue-700 hover:to-cyan-700 transition-all shadow-md hover:shadow-lg"
+            >
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>Create New Table</span>
+            </button>
+          </div>
+
+          <div class="mb-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3
+                class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
+              >
+                Tables
+              </h3>
+              <button
+                id="refreshTablesBtn"
+                class="p-1 hover:bg-gray-100 rounded transition-colors"
+              >
+                <i data-lucide="refresh-cw" class="w-4 h-4 text-gray-400"></i>
+              </button>
+            </div>
+            <div id="tablesList" class="space-y-1">
+              <!-- Tables will be loaded here -->
+            </div>
+          </div>
+        </nav>
+
+        <!-- Sidebar Footer -->
+        <div class="p-4 border-t border-gray-200">
+          <div class="flex items-center gap-2 text-xs text-gray-500">
+            <div
+              id="connectionStatus"
+              class="w-2 h-2 rounded-full bg-gray-400"
+            ></div>
+            <span id="connectionText">Connecting...</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="flex-1 flex flex-col overflow-hidden">
+        <!-- Header -->
+        <header class="bg-white border-b border-gray-200 px-8 py-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2
+                id="currentTableName"
+                class="text-2xl font-bold text-gray-900"
+              >
+                Select a Table
+              </h2>
+              <p id="currentTableInfo" class="text-sm text-gray-500 mt-1">
+                Choose a table from the sidebar or create a new one
+              </p>
+            </div>
+            <div id="tableActions" class="hidden flex items-center gap-3">
+              <button
+                id="toggleQueryBtn"
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 border border-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
+              >
+                <i data-lucide="code" class="w-4 h-4"></i>
+                <span>Query Interface</span>
+              </button>
+              <button
+                id="toggleTransactionBtn"
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-purple-600 border border-purple-600 rounded-lg hover:bg-purple-50 transition-colors"
+              >
+                <i data-lucide="layers" class="w-4 h-4"></i>
+                <span>Transactions</span>
+              </button>
+              <button
+                id="insertRecordBtn"
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+              >
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Insert Record</span>
+              </button>
+              <button
+                id="dropTableBtn"
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-600 border border-red-600 rounded-lg hover:bg-red-50 transition-colors"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <span>Drop Table</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="flex-1 overflow-auto p-8">
+          <!-- Transaction Interface -->
+          <div id="transactionInterface" class="hidden mb-6">
+            <div
+              class="bg-white rounded-lg shadow-sm border border-gray-200 p-6"
+            >
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">
+                  Transaction Interface
+                </h3>
+                <div class="flex items-center gap-2">
+                  <button
+                    id="executeTransactionBtn"
+                    class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700 transition-colors"
+                  >
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    <span>Execute Transaction</span>
+                  </button>
+                  <button
+                    id="clearTransactionBtn"
+                    class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Transaction Operations -->
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Transaction Operations</label
+                >
+                <div id="transactionOperations" class="space-y-3">
+                  <!-- Operations will be added here -->
+                </div>
+                <button
+                  id="addOperationBtn"
+                  class="mt-3 flex items-center gap-2 px-3 py-2 text-sm font-medium text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                >
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>Add Operation</span>
+                </button>
+              </div>
+
+              <!-- Transaction Results -->
+              <div id="transactionResults" class="hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Transaction Results</label
+                >
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                  <div id="transactionResultsContent">
+                    <!-- Results will be displayed here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Query Interface -->
+          <div id="queryInterface" class="hidden mb-6">
+            <div
+              class="bg-white rounded-lg shadow-sm border border-gray-200 p-6"
+            >
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">
+                  Database Query Interface
+                </h3>
+                <div class="flex items-center gap-2">
+                  <button
+                    id="runQueryBtn"
+                    class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    <span>Execute Query</span>
+                  </button>
+                  <button
+                    id="clearQueryBtn"
+                    class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Query Templates -->
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Query Template</label
+                >
+                <select
+                  id="queryTemplate"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="select">SELECT - Get all records</option>
+                  <option value="selectWhere">
+                    SELECT WHERE - Get filtered records
+                  </option>
+                  <option value="insert">INSERT - Add new record</option>
+                  <option value="update">
+                    UPDATE - Modify existing record
+                  </option>
+                  <option value="delete">DELETE - Remove record</option>
+                  <option value="exists">
+                    EXISTS - Check if record exists
+                  </option>
+                </select>
+              </div>
+
+              <!-- Java Code Display -->
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Generated Java Code</label
+                >
+                <div
+                  class="bg-gray-900 text-green-400 p-4 rounded-lg font-mono text-sm overflow-x-auto"
+                >
+                  <pre id="javaCodeDisplay">
+// Select a query template to see the Java code</pre
+                  >
+                </div>
+              </div>
+
+              <!-- Parameters -->
+              <div id="parametersContainer" class="mb-4">
+                <!-- Parameters will be generated here -->
+              </div>
+
+              <!-- Query Results -->
+              <div id="queryResults" class="hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Query Results</label
+                >
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                  <div id="queryResultsContent">
+                    <!-- Results will be displayed here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="emptyState" class="flex items-center justify-center h-full">
+            <div class="text-center">
+              <div
+                class="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6"
+              >
+                <i data-lucide="table" class="w-12 h-12 text-gray-400"></i>
+              </div>
+              <h3 class="text-xl font-semibold text-gray-900 mb-2">
+                No Table Selected
+              </h3>
+              <p class="text-gray-500 mb-6 max-w-md">
+                Select an existing table from the sidebar or create a new one to
+                get started
+              </p>
+              <button
+                id="emptyStateCreateBtn"
+                class="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>Create New Table</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Data View -->
+          <div id="dataView" class="hidden">
+            <!-- Data Actions -->
+            <div class="mb-6 flex items-center justify-end">
+              <button
+                id="refreshDataBtn"
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            <!-- Data Table -->
+            <div
+              class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden"
+            >
+              <div class="data-table overflow-x-auto">
+                <table id="dataTable" class="w-full">
+                  <thead class="bg-gray-50 border-b border-gray-200"></thead>
+                  <tbody
+                    id="dataTableBody"
+                    class="divide-y divide-gray-200"
+                  ></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Pagination -->
+            <div class="mt-6 flex items-center justify-between">
+              <div class="text-sm text-gray-600">
+                Showing <span id="recordStart">0</span> to
+                <span id="recordEnd">0</span> of
+                <span id="recordTotal">0</span> records
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  id="prevPageBtn"
+                  class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <button
+                  id="nextPageBtn"
+                  class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Create Table Modal -->
+    <div
+      id="createTableModal"
+      class="hidden fixed inset-0 z-50 overflow-y-auto"
+    >
+      <div class="flex items-center justify-center min-h-screen px-4">
+        <div
+          class="modal-backdrop fixed inset-0"
+          onclick="closeCreateTableModal()"
+        ></div>
+        <div
+          class="bg-white rounded-xl shadow-2xl w-full max-w-3xl relative z-10 slide-up"
+        >
+          <div class="p-6 border-b border-gray-200">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xl font-bold text-gray-900">Create New Table</h3>
+              <button
+                onclick="closeCreateTableModal()"
+                class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <i data-lucide="x" class="w-5 h-5 text-gray-500"></i>
+              </button>
+            </div>
+          </div>
+          <div class="p-6">
+            <form id="createTableForm">
+              <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2"
+                  >Table Name</label
+                >
+                <input
+                  id="tableNameInput"
+                  type="text"
+                  required
+                  class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="e.g., users, products"
+                />
+              </div>
+
+              <div class="mb-6">
+                <div class="flex items-center justify-between mb-3">
+                  <label class="block text-sm font-medium text-gray-700"
+                    >Columns</label
+                  >
+                  <button
+                    type="button"
+                    id="addColumnBtn"
+                    class="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                  >
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Add Column</span>
+                  </button>
+                </div>
+                <div id="columnsContainer" class="space-y-3">
+                  <!-- Columns will be added here -->
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onclick="closeCreateTableModal()"
+                  class="px-6 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  class="px-6 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Create Table
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Insert/Update Record Modal -->
+    <div id="recordModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+      <div class="flex items-center justify-center min-h-screen px-4">
+        <div
+          class="modal-backdrop fixed inset-0"
+          onclick="closeRecordModal()"
+        ></div>
+        <div
+          class="bg-white rounded-xl shadow-2xl w-full max-w-2xl relative z-10 slide-up"
+        >
+          <div class="p-6 border-b border-gray-200">
+            <div class="flex items-center justify-between">
+              <h3 id="recordModalTitle" class="text-xl font-bold text-gray-900">
+                Insert Record
+              </h3>
+              <button
+                onclick="closeRecordModal()"
+                class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <i data-lucide="x" class="w-5 h-5 text-gray-500"></i>
+              </button>
+            </div>
+          </div>
+          <div class="p-6">
+            <form id="recordForm">
+              <div id="recordFieldsContainer" class="space-y-4 mb-6">
+                <!-- Form fields will be generated here -->
+              </div>
+              <div class="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onclick="closeRecordModal()"
+                  class="px-6 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  class="px-6 py-2.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  Save Record
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 space-y-2"></div>
+
+    <script src="./api.js"></script>
+    <script src="./ui.js"></script>
+    <script src="./query.js"></script>
+    <script>
+      lucide.createIcons();
+    </script>
+  </body>
+</html>
